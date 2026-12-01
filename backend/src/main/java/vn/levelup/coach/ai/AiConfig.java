@@ -27,6 +27,7 @@ public class AiConfig {
                       @Value("${levelup.ai.model:claude-opus-5-5}") String claudeModel,
                       @Value("${levelup.ai.gemini-model:gemini-3.5-flash}") String geminiModel,
                       @Value("${levelup.ai.groq-model:openai/gpt-oss-120b}") String groqModel,
+                      @Value("${levelup.ai.groq-vision-model:qwen/qwen3.8-27b}") String groqVisionModel,
                       @Value("${levelup.ai.timeout-seconds:20}") int timeoutSeconds,
                       @Value("${levelup.ai.fallback-timeout-seconds:10}") int fallbackTimeoutSeconds) {
         String gemini = System.getenv("GEMINI_API_KEY");
@@ -40,7 +41,7 @@ public class AiConfig {
             int timeout = i < chosen.size() - 1 ? fallbackTimeoutSeconds : timeoutSeconds;
             clients.add(new FallbackAiClient.Named(name, switch (name) {
                 case "gemini" -> new GeminiAiClient(gemini, geminiModel, timeout);
-                case "groq" -> new GroqAiClient(groq, groqModel, timeout);
+                case "groq" -> new GroqAiClient(groq, groqModel, groqVisionModel, timeout);
                 default -> new ClaudeAiClient(claudeModel, timeout);
             }));
         }
