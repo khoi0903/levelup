@@ -30,12 +30,19 @@ public class GroqAiClient implements AiClient {
 
     private final String apiKey;
     private final String model;
+    /** Model đọc được ảnh (nhận diện món ăn); null thì Groq không nhận ảnh. */
+    private final String visionModel;
     private final Duration timeout;
     private volatile HttpClient http;
 
     public GroqAiClient(String apiKey, String model, int timeoutSeconds) {
+        this(apiKey, model, null, timeoutSeconds);
+    }
+
+    public GroqAiClient(String apiKey, String model, String visionModel, int timeoutSeconds) {
         this.apiKey = apiKey == null || apiKey.isBlank() ? null : apiKey;
         this.model = model;
+        this.visionModel = visionModel == null || visionModel.isBlank() ? null : visionModel;
         this.timeout = Duration.ofSeconds(timeoutSeconds);
     }
 
@@ -46,6 +53,10 @@ public class GroqAiClient implements AiClient {
 
     @Override
     public String complete(String system, List<AiClient.Message> messages, int maxTokens) {
+        return send(request(model, system, messages, maxTokens));
+    }
+
+    private String send(ObjectNode body) {
         if (apiKey == null) {
             throw new AiUnavailableException("GROQ_API_KEY chưa được cấu hình", null);
         }
@@ -54,7 +65,7 @@ public class GroqAiClient implements AiClient {
             .header("Content-Type", "application/json")
             .header("Authorization", "Bearer " + apiKey)
             .POST(HttpRequest.BodyPublishers.ofString(
-                JSON.writeValueAsString(request(model, system, messages, maxTokens)), StandardCharsets.UTF_8))
+                JSON.writeValueAsString(body), StandardCharsets.UTF_8))
             .build();
         for (int attempt = 1; ; attempt++) {
             try {
@@ -91,7 +102,28 @@ public class GroqAiClient implements AiClient {
 
     @Override
     public String completeWithImage(String system, String prompt, byte[] image, String mediaType, int maxTokens) {
-        throw new AiUnavailableException("Groq không dùng cho ảnh món ăn", null);
+        if (visionModel == null) {
+            throw new AiUnavailableException("Groq chưa cấu hình model đọc ảnh", null);
+        }
+        return send(imageRequest(visionModel, system, prompt, image, mediaType, maxTokens));
+    }
+
+    /** Ảnh gửi dạng data URL base64 trong phần "image_url" của tin người dùng (chuẩn chat/completions). */
+    static ObjectNode imageRequest(String model, String system, String prompt, byte[] image, String mediaType,
+                                   int maxTokens) {
+        ObjectNode body = JSON.createObjectNode();
+        body.put("model", model);
+        body.put("max_completion_tokens", maxTokens + REASONING_HEADROOM);
+        ArrayNode list = body.putArray("messages");
+        if (system != null && !system.isBlank()) {
+            list.addObject().put("role", "system").put("content", system);
+        }
+        ArrayNode parts = list.addObject().put("role", "user").putArray("content");
+        parts.addObject().put("type", "text").put("text", prompt);
+        String type = mediaType == null || mediaType.isBlank() ? "image/jpeg" : mediaType;
+        parts.addObject().put("type", "image_url").putObject("image_url")
+            .put("url", "data:" + type + ";base64," + java.util.Base64.getEncoder().encodeToString(image));
+        return body;
     }
 
     static ObjectNode request(String model, String system, List<AiClient.Message> messages, int maxTokens) {
@@ -114,7 +146,7 @@ public class GroqAiClient implements AiClient {
 
     static String parseText(String responseBody) {
         JsonNode content = JSON.readTree(responseBody).path("choices").path(0).path("message").path("content");
-        String text = content.isString() ? plain(content.asString()).strip() : "";
+        String text = content.isString() ? plain(withoutThinking(content.asString())).strip() : "";
         if (text.isEmpty()) {
             throw new AiUnavailableException("Groq không trả nội dung", null);
         }
@@ -125,6 +157,11 @@ public class GroqAiClient implements AiClient {
      * App hiện chữ thường, không hiểu markdown: bỏ dấu in đậm/nghiêng (**, __) và dấu tiêu đề (#)
      * mà model của Groq hay thêm, giữ nguyên danh sách đánh số và gạch đầu dòng.
      */
+    /** Model Qwen có thể trả kèm phần suy nghĩ trong thẻ <think>...</think>: bỏ đi, chỉ giữ câu trả lời. */
+    static String withoutThinking(String text) {
+        return text.replaceAll("(?s)<think>.*?</think>", "");
+    }
+
     static String plain(String text) {
         return text.replace("**", "").replace("__", "")
             .replaceAll("(?m)^#{1,6}\\s+", "");

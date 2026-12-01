@@ -125,6 +125,19 @@ class FallbackAiClientTest {
     }
 
     @Test
+    void groq_gui_anh_dang_data_url_va_bo_phan_suy_nghi() {
+        var body = GroqAiClient.imageRequest("qwen/qwen3.8-27b", "hệ thống", "món gì?", new byte[] {1, 2, 3},
+            "image/png", 500);
+        assertEquals("qwen/qwen3.8-27b", body.path("model").asString());
+        var parts = body.path("messages").path(1).path("content");
+        assertEquals("text", parts.path(0).path("type").asString());
+        assertEquals("data:image/png;base64,AQID", parts.path(1).path("image_url").path("url").asString());
+        assertEquals("{\"x\":1}", GroqAiClient.withoutThinking("<think>\nđang nghĩ\n</think>{\"x\":1}"));
+        assertThrows(AiClient.AiUnavailableException.class,
+            () -> new GroqAiClient("k", "m", 5).completeWithImage("s", "p", new byte[] {1}, "image/jpeg", 10));
+    }
+
+    @Test
     void groq_dung_dinh_dang_chat_completions() {
         var body = GroqAiClient.request("openai/gpt-oss-120b", "hệ thống",
             List.of(AiClient.Message.user("a"), AiClient.Message.assistant("b"), AiClient.Message.user("c")), 300);

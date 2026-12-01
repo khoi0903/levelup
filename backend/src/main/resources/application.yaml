@@ -40,6 +40,8 @@ levelup:
     model: ${LEVELUP_AI_MODEL:claude-opus-5-5}
     gemini-model: ${LEVELUP_GEMINI_MODEL:gemini-3.5-flash}
     groq-model: ${LEVELUP_GROQ_MODEL:openai/gpt-oss-120b}
+    # Model Groq đọc được ảnh, dự phòng nhận diện món ăn khi Gemini hết lượt
+    groq-vision-model: ${LEVELUP_GROQ_VISION_MODEL:qwen/qwen3.8-27b}
     timeout-seconds: 20
     # Có nhà cung cấp dự phòng phía sau thì nơi trước chỉ chờ chừng này giây
     fallback-timeout-seconds: 10
